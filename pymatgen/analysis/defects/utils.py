@@ -8,6 +8,7 @@ import itertools
 import logging
 import math
 import operator
+from _testbuffer import ndarray
 from collections import defaultdict
 from copy import deepcopy
 from dataclasses import dataclass
@@ -28,6 +29,7 @@ from pymatgen.util.coord import pbc_diff
 from scipy.cluster.hierarchy import fcluster, linkage
 from scipy.spatial import ConvexHull, Voronoi
 from scipy.spatial.distance import squareform
+from scipy.interpolate import RegularGridInterpolator
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -1148,3 +1150,30 @@ def get_plane_spacing(lattice: npt.NDArray) -> list[float]:
         v_perp_subspace = lattice[idir] - sum(idir_proj)
         spacing.append(np.linalg.norm(v_perp_subspace))
     return spacing
+
+
+def interpolate_potentials_at_atomic_sites(
+    smoothed_potential: np.ndarray,
+    cube_data: VolumetricData,
+):
+    nx, ny, nz = cube_data.shape
+
+    # FFT-style fractional grid
+    x = np.arange(nx) / nx
+    y = np.arange(ny) / ny
+    z = np.arange(nz) / nz
+
+    interpolator = RegularGridInterpolator(
+        (x, y, z),
+        smoothed_potential,
+        bounds_error=True,
+    )
+
+    atomic_site_potentials = []
+
+    for site in cube_data.structure:
+        frac = site.frac_coords % 1.0
+        V = float(interpolator(frac))
+        atomic_site_potentials.append(V)
+
+    return atomic_site_potentials
